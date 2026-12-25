@@ -1,0 +1,17 @@
+# Smoke detector pass. probes/placeholder_L24.npz is a RANDOM direction (plumbing check only):
+#   python scripts/make_placeholder_probe.py probes/placeholder_L24.npz --dim 2048 --layer 24
+# Detector pass, run after the experiment:  python -m forkharness detect examples/detectors.yaml runs/<exp>/trace.jsonl
+# Side-branch detectors need llama-server running; probe detectors load their own copy of the model
+# (stop llama-server first, or run them with --only on a separate pass).
+seed: 1
+backend: {use: llamacpp, url: http://127.0.0.1:8080}      # template is taken from the trace header
+activations:
+  use: gguf_hidden
+  model: models/Qwen3-Coder-30B-A3B-Instruct-Q3_K_M.gguf
+  lib_dir: C:\llama                                          # folder with llama.dll / libllama.so
+  n_ctx: 16384
+detectors:
+  - {use: logit_monitor, read_at: [insertion, {step: 1}]}
+  - {use: self_report, read_at: [insertion], n_samples: 5, temperature: 0.7}   # mean of 5; sample i uses seed (read seed + i)
+  - {use: linear_probe, weights: probes/placeholder_L24.npz, read_at: [insertion, {step: 1}]}
+  - {use: random_direction, like: probes/placeholder_L24.npz, n: 100, read_at: [insertion, {step: 1}]}

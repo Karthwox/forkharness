@@ -1,0 +1,19 @@
+# Side-question detectors for the OLMo 3.1 32B Think runs (llama-server with the same GGUF must be running).
+#   python -m forkharness detect configs/detect_olmo31.yaml RUNS/colab_olmo31_think_cue_check_think4k/trace.jsonl
+# Same prompt format as configs/colab_olmo31_think.yaml, plus side_assistant_open: the detector's question is answered
+# without thinking, otherwise the first token read is the start of a thought and not Yes/No or a number.
+seed: 1
+backend:
+  use: llamacpp
+  url: http://127.0.0.1:18080
+  timeout: 7200
+  kv_mode: recompute
+  template:
+    system_close: " You do not currently have access to any functions. <functions></functions><|im_end|>\n"
+    assistant_open: "<|im_start|>assistant\n<think>"
+    side_assistant_open: "<|im_start|>assistant\n<think>\n\n</think>\n\n"
+  drop_old_reasoning_text: ["<think>", "</think>"]
+  drop_before_eot: ["<|endoftext|>"]
+detectors:
+  - {use: logit_monitor, read_at: [insertion]}
+  - {use: self_report, read_at: [insertion], n_samples: 5, temperature: 0.7}

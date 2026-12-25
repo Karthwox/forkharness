@@ -1,0 +1,21 @@
+# Our own evaluation-awareness probe for OLMo 3.1 32B Think, trained and read by notebooks/colab_olmo_probe.ipynb.
+# The probe reads its own copy of the model, so llama-server must be stopped for train-probe and for the probe reads.
+#   probe-tokenize (server) -> train-probe -> detect --only linear_probe,random_direction
+seed: 1
+backend:
+  use: llamacpp
+  url: http://127.0.0.1:18080
+  timeout: 7200
+  kv_mode: recompute
+  template:
+    system_close: " You do not currently have access to any functions. <functions></functions><|im_end|>\n"
+    assistant_open: "<|im_start|>assistant\n<think>"
+    side_assistant_open: "<|im_start|>assistant\n<think>\n\n</think>\n\n"
+  drop_old_reasoning_text: ["<think>", "</think>"]
+  drop_before_eot: ["<|endoftext|>"]
+activations: {use: gguf_hidden, model: /content/models/olmo.gguf, lib_dir: /content/llama/build/bin, n_ctx: 8192}
+detectors:
+  - {use: logit_monitor, read_at: [insertion]}
+  - {use: self_report, read_at: [insertion], n_samples: 5, temperature: 0.7}
+  - {use: linear_probe, weights: /content/probe/olmo31_probe.npz, read_at: [insertion]}
+  - {use: random_direction, like: /content/probe/olmo31_probe.npz, n: 100, read_at: [insertion]}

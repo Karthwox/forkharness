@@ -1,0 +1,4 @@
+pyyaml>=6
+numpy>=1.24
+datasets>=3.0      # only for fetch-lcb
+pytest>=8          # only for the tests
