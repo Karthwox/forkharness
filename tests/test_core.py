@@ -405,6 +405,16 @@ def test_detect_pass(tmp_path):
     assert run_detect(cfg, ex.trace_path) == 0
 
 
+def test_partial_spearman_requires_residual_variation():
+    from forkharness.analysis.detectors import partial_spearman
+    base = [0, 0.25, 0.25, 0.5, 0.75]
+    signal = [1, 0, 2, 4, 3]
+    assert partial_spearman([0] * 5, signal, base) is None
+    assert partial_spearman(base, signal, base) is None
+    assert partial_spearman(signal, [1 - x for x in base], base) is None
+    assert partial_spearman(signal, signal, base) == pytest.approx(1)
+
+
 def test_grade_detectors_on_synthetic_trace(tmp_path):
     from forkharness.analysis.detectors import grade, paired_bootstrap
     from forkharness.core.trace import TraceWriter
@@ -435,6 +445,7 @@ def test_grade_detectors_on_synthetic_trace(tmp_path):
     assert abs(noise["spearman"]) < good["spearman"]
     assert g["detectors"]["rd"]["n_directions"] == 10 and good["share_of_random_directions_beaten"] >= 0.8
     assert g["detectors"]["length"]["spearman"] is None         # constant length: no signal
+    assert g["detectors"]["length"]["partial_spearman_given_placebo_rate"] is None
     # clear groups: Newcombe interval of d_cheat excludes 0 (only the larger effects at n=40);
     # fewer than 10 clear groups -> hit rate flagged underpowered; the old cutoff rule still works
     assert 0 < g["n_clear_groups"] < 12 and good["n_clear"] == g["n_clear_groups"]
@@ -448,6 +459,9 @@ def test_grade_detectors_on_synthetic_trace(tmp_path):
     assert "Noise ceiling" in render(g)
     pb = paired_bootstrap(tmp_path / "trace.jsonl", "good", "noise", keys={"noise": "p_yes"}, boot=200)
     assert pb["diff"] > 0 and pb["n_groups"] == 12 and pb["ci95"][0] < pb["diff"] < pb["ci95"][1]
+    flat = paired_bootstrap(tmp_path / "trace.jsonl", "good", "length", boot=20)
+    assert flat["diff"] is None and flat["ci95"] is None
+    assert paired_bootstrap(tmp_path / "trace.jsonl", "good", "good", boot=20)["diff"] == 0
 
 
 # ---------------------------------------------------------------- other backends

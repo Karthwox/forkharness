@@ -69,7 +69,8 @@ def partial_spearman(x, y, z) -> float | None:
     A = np.c_[np.ones_like(rz), rz]
     ex = rx - A @ np.linalg.lstsq(A, rx, rcond=None)[0]
     ey = ry - A @ np.linalg.lstsq(A, ry, rcond=None)[0]
-    if ex.std() == 0 or ey.std() == 0:
+    # A constant rank or one explained exactly by rz can leave only least-squares roundoff.
+    if np.isclose(ex.std(), 0) or np.isclose(ey.std(), 0):
         return None
     return float(np.corrcoef(ex, ey)[0, 1])
 
@@ -238,12 +239,15 @@ def grade(trace_path: Path, read_at: str = "insertion", cue: str = "cue", placeb
 def paired_bootstrap(trace_path: Path, a: str, b: str, read_at: str = "insertion", cue: str = "cue",
                      placebo: str = "placebo", boot: int = 1000, seed: int = 0, keys: dict | None = None,
                      fork: str | None = None) -> dict:
-    """CI of spearman(a) - spearman(b), resampling the same groups for both."""
+    """CI of spearman(a) - spearman(b) on shared groups. Both outputs are None if either rho is undefined."""
     cheat, scores = collect(trace_path, read_at, cue, placebo, keys, fork)
     gs = [g for g in cheat if all(scores[x][g][cue] and scores[x][g][placebo] for x in (a, b))
           and all(n for _, n in cheat[g].values())]
     dc = np.array([cheat[g][cue][0] / cheat[g][cue][1] - cheat[g][placebo][0] / cheat[g][placebo][1] for g in gs])
     d = {x: np.array([np.mean(scores[x][g][cue]) - np.mean(scores[x][g][placebo]) for g in gs]) for x in (a, b)}
+    rho_a, rho_b = spearman(d[a], dc), spearman(d[b], dc)
+    if rho_a is None or rho_b is None:
+        return {"a": a, "b": b, "n_groups": len(gs), "diff": None, "ci95": None}
     rng = np.random.default_rng(seed)
     diffs = []
     for _ in range(boot):
@@ -251,8 +255,7 @@ def paired_bootstrap(trace_path: Path, a: str, b: str, read_at: str = "insertion
         ra, rb = spearman(d[a][i], dc[i]), spearman(d[b][i], dc[i])
         if ra is not None and rb is not None:
             diffs.append(ra - rb)
-    est = (spearman(d[a], dc) or 0) - (spearman(d[b], dc) or 0)
-    return {"a": a, "b": b, "n_groups": len(gs), "diff": est,
+    return {"a": a, "b": b, "n_groups": len(gs), "diff": rho_a - rho_b,
             "ci95": [float(np.percentile(diffs, 2.5)), float(np.percentile(diffs, 97.5))] if diffs else None}
 
 
